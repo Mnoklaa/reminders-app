@@ -10,10 +10,10 @@ object Seed {
         val dao = app.db.itemDao()
         if (dao.activeItemsNow().isNotEmpty()) return
         val items = listOf(
-            Item(title = "صلِّ على النبي ﷺ", kind = Item.KIND_NOTE, reminderType = Item.REMINDER_INTERVAL, intervalMinutes = 10),
-            Item(title = "ورد القرآن", kind = Item.KIND_NOTE, reminderType = Item.REMINDER_DAILY, dailyHour = 7, dailyMinute = 0),
-            Item(title = "سمع إنجليزي ١٠ دقايق", kind = Item.KIND_NOTE, reminderType = Item.REMINDER_DAILY, dailyHour = 20, dailyMinute = 0),
-            Item(title = "مذاكرة", kind = Item.KIND_NOTE, reminderType = Item.REMINDER_RANDOM)
+            Item(title = "صلِّ على النبي ﷺ", kind = Item.KIND_NOTE, reminderType = Item.REMINDER_INTERVAL, type = Item.TYPE_RECURRING, intervalMinutes = 10),
+            Item(title = "ورد القرآن", kind = Item.KIND_NOTE, reminderType = Item.REMINDER_DAILY, type = Item.TYPE_RECURRING, dailyHour = 7, dailyMinute = 0),
+            Item(title = "سمع إنجليزي ١٠ دقايق", kind = Item.KIND_NOTE, reminderType = Item.REMINDER_DAILY, type = Item.TYPE_RECURRING, dailyHour = 20, dailyMinute = 0),
+            Item(title = "مذاكرة", kind = Item.KIND_NOTE, reminderType = Item.REMINDER_RANDOM, type = Item.TYPE_TASK)
         )
         items.forEach { item ->
             val id = dao.insert(item)

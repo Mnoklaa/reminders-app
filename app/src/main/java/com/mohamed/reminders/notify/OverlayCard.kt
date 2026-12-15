@@ -25,11 +25,22 @@ import com.mohamed.reminders.ui.Strings
 
 object OverlayCard {
 
+    const val ACTION_DONE = "done"
+    const val ACTION_STOP = "stop"
+    const val ACTION_SNOOZE_3H = "snooze3h"
+    const val ACTION_SNOOZE_MORNING = "snoozeMorning"
+
     private var card: View? = null
     private val handler = Handler(Looper.getMainLooper())
     private var hideRunnable: Runnable? = null
 
-    fun show(context: Context, item: Item, s: Strings, onDone: () -> Unit, onClosed: () -> Unit) {
+    fun show(
+        context: Context,
+        item: Item,
+        s: Strings,
+        onAction: (String) -> Unit,
+        onClosed: () -> Unit
+    ) {
         hide()
 
         val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -47,7 +58,7 @@ object OverlayCard {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = if (s.lang == Lang.AR) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-            setPadding(dp(20), dp(18), dp(20), dp(14))
+            setPadding(dp(20), dp(18), dp(20), dp(12))
             background = GradientDrawable().apply {
                 cornerRadius = dp(22).toFloat()
                 setColor(surface)
@@ -57,7 +68,7 @@ object OverlayCard {
         }
 
         val header = TextView(context).apply {
-            text = if (item.reminderType == Item.REMINDER_RANDOM) s["notif_random"] else s["notif_fixed"]
+            text = if (item.isRecurring) s["type_recurring"] else s["notif_fixed"]
             setTextColor(primary)
             textSize = 13f
             setTypeface(typeface, Typeface.BOLD)
@@ -82,35 +93,57 @@ object OverlayCard {
             maxLines = 3
         }
 
-        val actions = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            setPadding(0, dp(14), 0, 0)
-        }
-
-        val closeButton = Button(context).apply {
-            text = s["card_close"]
+        fun textButton(label: String): Button = Button(context).apply {
+            text = label
             textSize = 15f
-            setTextColor(subColor)
+            setTextColor(primary)
             backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-            setOnClickListener { onClosed() }
         }
 
-        val doneButton = Button(context).apply {
-            text = s["action_done"]
+        fun primaryButton(label: String): Button = Button(context).apply {
+            text = label
             textSize = 15f
             setTextColor(onPrimary)
             backgroundTintList = ColorStateList.valueOf(primary)
-            setOnClickListener { onDone() }
         }
-
-        actions.addView(closeButton)
-        actions.addView(doneButton)
 
         root.addView(header)
         root.addView(title)
         root.addView(body)
-        root.addView(actions)
+
+        if (!item.isRecurring) {
+            val secondary = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                setPadding(0, dp(12), 0, 0)
+            }
+            secondary.addView(textButton(s["snooze_3h_short"]).apply {
+                setOnClickListener { onAction(ACTION_SNOOZE_3H) }
+            })
+            secondary.addView(textButton(s["snooze_morning_short"]).apply {
+                setOnClickListener { onAction(ACTION_SNOOZE_MORNING) }
+            })
+            root.addView(secondary)
+        }
+
+        val primaryRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(8), 0, 0)
+        }
+        primaryRow.addView(textButton(s["card_close"]).apply {
+            setOnClickListener { onClosed() }
+        })
+        if (item.isRecurring) {
+            primaryRow.addView(primaryButton(s["stop"]).apply {
+                setOnClickListener { onAction(ACTION_STOP) }
+            })
+        } else {
+            primaryRow.addView(primaryButton(s["action_done"]).apply {
+                setOnClickListener { onAction(ACTION_DONE) }
+            })
+        }
+        root.addView(primaryRow)
 
         root.setOnClickListener {
             val intent = Intent(context, MainActivity::class.java).apply {

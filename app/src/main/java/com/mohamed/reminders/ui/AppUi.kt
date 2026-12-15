@@ -114,6 +114,7 @@ fun RemindersApp(app: ReminderApp) {
                     title = title,
                     kind = Item.KIND_NOTE,
                     reminderType = type,
+                    type = Item.typeFor(type),
                     intervalMinutes = interval,
                     dailyHour = hour,
                     dailyMinute = minute
@@ -476,14 +477,16 @@ private fun ItemRow(item: Item, onOpen: () -> Unit, onDone: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = detail,
+                    text = detail + " · " + (if (item.isRecurring) s["type_recurring"] else s["type_task"]),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            TextButton(onClick = onDone) { Text(s["done"]) }
+            TextButton(onClick = onDone) {
+                Text(if (item.isRecurring) s["stop"] else s["done"])
+            }
         }
     }
 }
@@ -538,6 +541,7 @@ private fun EditorScreen(app: ReminderApp, itemId: Long, onBack: () -> Unit) {
                         body = newBody,
                         url = newUrl,
                         reminderType = reminderType,
+                        type = Item.typeFor(reminderType),
                         intervalMinutes = interval.coerceIn(1, 1440),
                         dailyHour = hour.coerceIn(0, 23),
                         dailyMinute = minute.coerceIn(0, 59)

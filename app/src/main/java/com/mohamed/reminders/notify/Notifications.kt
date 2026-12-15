@@ -19,6 +19,7 @@ object Notifications {
 
     const val CHANNEL_ID = "reminders"
     const val ACTION_DONE = "com.mohamed.reminders.DONE"
+    const val ACTION_STOP = "com.mohamed.reminders.STOP"
     const val ACTION_SNOOZE_3H = "com.mohamed.reminders.SNOOZE_3H"
     const val ACTION_SNOOZE_MORNING = "com.mohamed.reminders.SNOOZE_MORNING"
     const val EXTRA_ITEM_ID = "itemId"
@@ -70,9 +71,15 @@ object Notifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(contentIntent)
-            .addAction(0, s["action_snooze_3h"], actionIntent(context, item.id, ACTION_SNOOZE_3H, 1))
-            .addAction(0, s["action_snooze_morning"], actionIntent(context, item.id, ACTION_SNOOZE_MORNING, 2))
-            .addAction(0, s["action_done"], actionIntent(context, item.id, ACTION_DONE, 3))
+            .apply {
+                if (item.isRecurring) {
+                    addAction(0, s["stop"], actionIntent(context, item.id, ACTION_STOP, 4))
+                } else {
+                    addAction(0, s["action_snooze_3h"], actionIntent(context, item.id, ACTION_SNOOZE_3H, 1))
+                    addAction(0, s["action_snooze_morning"], actionIntent(context, item.id, ACTION_SNOOZE_MORNING, 2))
+                    addAction(0, s["action_done"], actionIntent(context, item.id, ACTION_DONE, 3))
+                }
+            }
 
         try {
             NotificationManagerCompat.from(context).notify(notificationId(item.id), builder.build())

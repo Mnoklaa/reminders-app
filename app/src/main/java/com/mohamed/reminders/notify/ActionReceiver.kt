@@ -20,7 +20,7 @@ class ActionReceiver : BroadcastReceiver() {
                 val dao = app.db.itemDao()
                 val item = dao.byId(itemId)
                 when (action) {
-                    Notifications.ACTION_DONE -> {
+                    Notifications.ACTION_DONE, Notifications.ACTION_STOP -> {
                         dao.archive(itemId)
                         Alarms.cancelFixed(app, itemId)
                     }

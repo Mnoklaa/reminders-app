@@ -12,7 +12,6 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.mohamed.reminders.R
 import com.mohamed.reminders.ReminderApp
-import com.mohamed.reminders.data.SettingsStore
 import com.mohamed.reminders.ui.Lang
 import com.mohamed.reminders.ui.Strings
 import kotlinx.coroutines.CoroutineScope
@@ -47,11 +46,21 @@ class OverlayService : Service() {
                         context = this@OverlayService,
                         item = item,
                         s = s,
-                        onDone = {
+                        onAction = { action ->
                             scope.launch {
-                                app.db.itemDao().archive(itemId)
-                                Alarms.cancelFixed(app, itemId)
-                                Notifications.cancel(app, itemId)
+                                when (action) {
+                                    OverlayCard.ACTION_DONE, OverlayCard.ACTION_STOP -> {
+                                        app.db.itemDao().archive(itemId)
+                                        Alarms.cancelFixed(app, itemId)
+                                        Notifications.cancel(app, itemId)
+                                    }
+                                    OverlayCard.ACTION_SNOOZE_3H -> {
+                                        Alarms.scheduleSnooze(app, item, System.currentTimeMillis() + 3 * 60 * 60 * 1000L)
+                                    }
+                                    OverlayCard.ACTION_SNOOZE_MORNING -> {
+                                        Alarms.scheduleSnooze(app, item, Alarms.nextDaily(8, 0))
+                                    }
+                                }
                                 withContext(Dispatchers.Main) {
                                     OverlayCard.hide()
                                     stopSelf()
