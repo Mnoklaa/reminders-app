@@ -255,18 +255,7 @@ private fun HomeScreen(
             when {
                 tab == 2 -> ArchiveList(archived = archived, onRestore = onRestore)
 
-                tab == 1 && list.isEmpty() -> EmptyState(onAdd = onAdd, onPreset = onPreset)
-
-                tab == 0 && list.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = s["all_empty"],
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                (tab == 0 || tab == 1) && list.isEmpty() -> EmptyState(onAdd = onAdd, onPreset = onPreset)
 
                 else -> {
                     Text(

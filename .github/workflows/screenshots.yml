@@ -44,18 +44,27 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell pm grant com.mohamed.reminders android.permission.POST_NOTIFICATIONS || true
             adb shell appops set com.mohamed.reminders SYSTEM_ALERT_WINDOW allow || true
-            adb shell am start -n com.mohamed.reminders/.ui.MainActivity
+
+            adb shell am start -n com.mohamed.reminders/.ui.MainActivity --es lang ar
             sleep 12
             adb exec-out screencap -p > shot_ar_empty.png
             adb shell am force-stop com.mohamed.reminders
-            adb shell am start -n com.mohamed.reminders/.ui.MainActivity --ez seed true
+
+            adb shell am start -n com.mohamed.reminders/.ui.MainActivity --es lang en
+            sleep 12
+            adb exec-out screencap -p > shot_en_empty.png
+            adb shell am force-stop com.mohamed.reminders
+
+            adb shell am start -n com.mohamed.reminders/.ui.MainActivity --es lang ar --ez seed true
             sleep 12
             adb exec-out screencap -p > shot_ar_list.png
             adb shell am force-stop com.mohamed.reminders
+
             adb shell am start -n com.mohamed.reminders/.ui.MainActivity --es lang en --ez seed true
             sleep 12
             adb exec-out screencap -p > shot_en_list.png
             adb shell am force-stop com.mohamed.reminders
+
             adb shell am start -n com.mohamed.reminders/.ui.MainActivity --es lang ar --ez seed true --ez overlay true
             sleep 14
             adb exec-out screencap -p > shot_ar_overlay.png
