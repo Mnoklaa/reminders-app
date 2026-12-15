@@ -33,7 +33,8 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     private fun showReminder(app: ReminderApp, item: Item, random: Boolean) {
-        if (Settings.canDrawOverlays(app)) {
+        val useOverlay = item.isRecurring && Settings.canDrawOverlays(app)
+        if (useOverlay) {
             OverlayService.start(app, item.id)
         } else {
             Notifications.show(app, item, random)

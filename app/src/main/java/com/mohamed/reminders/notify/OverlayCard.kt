@@ -38,7 +38,8 @@ object OverlayCard {
         item: Item,
         s: Strings,
         onAction: (String) -> Unit,
-        onClosed: () -> Unit
+        onClosed: () -> Unit,
+        autoHideMillis: Long = 45_000L
     ) {
         hide()
 
@@ -198,7 +199,7 @@ object OverlayCard {
 
         val autoHide = Runnable { onClosed() }
         hideRunnable = autoHide
-        handler.postDelayed(autoHide, 45_000L)
+        handler.postDelayed(autoHide, autoHideMillis)
     }
 
     fun hide() {

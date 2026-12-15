@@ -70,7 +70,8 @@ class OverlayService : Service() {
                         onClosed = {
                             OverlayCard.hide()
                             stopSelf()
-                        }
+                        },
+                        autoHideMillis = if (item.isRecurring) 6_000L else 45_000L
                     )
                 }
             }
