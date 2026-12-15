@@ -184,7 +184,12 @@ private fun HomeScreen(
     onToggleLanguage: () -> Unit
 ) {
     val s = LocalStrings.current
-    val withReminder = active.count { it.reminderType != Item.REMINDER_NONE }
+    val withReminder = active.filter { it.reminderType != Item.REMINDER_NONE }
+    val list = when (tab) {
+        1 -> withReminder
+        2 -> archived
+        else -> active
+    }
     val total = active.size + archived.size
 
     Scaffold(
@@ -221,7 +226,7 @@ private fun HomeScreen(
             )
         },
         floatingActionButton = {
-            if (tab == 0 && active.isNotEmpty()) {
+            if (tab == 1) {
                 FloatingActionButton(
                     onClick = onAdd,
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -240,21 +245,32 @@ private fun HomeScreen(
         ) {
             SegmentedTabs(
                 selected = tab,
-                labels = listOf(s["tab_today"], s["tab_archive"]),
+                labels = listOf(s["tab_all"], s["tab_reminders"], s["tab_archive"]),
                 onSelect = onTab
             )
 
             Spacer(Modifier.height(14.dp))
 
             when {
-                tab == 1 -> ArchiveList(archived = archived, onRestore = onRestore)
+                tab == 2 -> ArchiveList(archived = archived, onRestore = onRestore)
 
-                active.isEmpty() -> EmptyState(onAdd = onAdd, onPreset = onPreset)
+                tab == 1 && list.isEmpty() -> EmptyState(onAdd = onAdd, onPreset = onPreset)
+
+                tab == 0 && list.isEmpty() -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = s["all_empty"],
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 else -> {
                     Text(
-                        text = active.size.toString() + " " + s["items_count"] + " · " +
-                            withReminder + " " + s["with_reminder"] + " · " +
+                        text = list.size.toString() + " " + s["items_count"] + " · " +
+                            withReminder.size + " " + s["with_reminder"] + " · " +
                             s["done_of"] + " " + archived.size + " " + s["of"] + " " + total,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -264,7 +280,7 @@ private fun HomeScreen(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(active, key = { it.id }) { item ->
+                        items(list, key = { it.id }) { item ->
                             ItemRow(item = item, onOpen = { onOpen(item.id) }, onDone = { onDone(item) })
                         }
                     }
@@ -319,7 +335,7 @@ private fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(24.dp))
 
         Box(
             modifier = Modifier

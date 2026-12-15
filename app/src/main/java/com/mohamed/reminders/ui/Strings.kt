@@ -18,7 +18,9 @@ class Strings(val lang: Lang) {
 
     private val ar = mapOf(
         "app_name" to "تذكيراتي",
-        "tab_today" to "النهاردة",
+        "tab_all" to "الكل",
+        "tab_reminders" to "بتذكير",
+        "all_empty" to "مفيش عناصر لسه. زود من تبويب «بتذكير».",
         "tab_archive" to "الأرشيف",
         "empty_title" to "ابدأ بأول تذكير",
         "empty_body" to "أي حاجة عايز تفتكرها، نوتة أو لينك، وفكّرني بيها في الوقت اللي تحبه.",
@@ -98,7 +100,9 @@ class Strings(val lang: Lang) {
 
     private val en = mapOf(
         "app_name" to "Reminders",
-        "tab_today" to "Today",
+        "tab_all" to "All",
+        "tab_reminders" to "With reminders",
+        "all_empty" to "Nothing here yet. Add one from the With reminders tab.",
         "tab_archive" to "Archive",
         "empty_title" to "Start with your first reminder",
         "empty_body" to "Anything you want to remember, a note or a link, with a reminder at the time you choose.",
