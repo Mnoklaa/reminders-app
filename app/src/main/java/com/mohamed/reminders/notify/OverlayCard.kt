@@ -125,8 +125,8 @@ object OverlayCard {
                 gravity = Gravity.END
                 setPadding(0, dp(12), 0, 0)
             }
-            secondary.addView(pill(s["snooze_3h_short"], false) { onAction(ACTION_SNOOZE_3H) }, rowParams(dp))
-            secondary.addView(pill(s["snooze_morning_short"], false) { onAction(ACTION_SNOOZE_MORNING) }, rowParams(dp))
+            secondary.addView(pill(s["snooze_3h_short"], false) { onAction(ACTION_SNOOZE_3H) }, rowParams(d))
+            secondary.addView(pill(s["snooze_morning_short"], false) { onAction(ACTION_SNOOZE_MORNING) }, rowParams(d))
             root.addView(secondary)
         }
 
@@ -135,11 +135,11 @@ object OverlayCard {
             gravity = Gravity.END
             setPadding(0, dp(8), 0, 0)
         }
-        primaryRow.addView(pill(s["card_close"], false) { onClosed() }, rowParams(dp))
+        primaryRow.addView(pill(s["card_close"], false) { onClosed() }, rowParams(d))
         if (item.isRecurring) {
-            primaryRow.addView(pill(s["stop"], true) { onAction(ACTION_STOP) }, rowParams(dp))
+            primaryRow.addView(pill(s["stop"], true) { onAction(ACTION_STOP) }, rowParams(d))
         } else {
-            primaryRow.addView(pill(s["action_done"], true) { onAction(ACTION_DONE) }, rowParams(dp))
+            primaryRow.addView(pill(s["action_done"], true) { onAction(ACTION_DONE) }, rowParams(d))
         }
         root.addView(primaryRow)
 
