@@ -57,9 +57,16 @@ object Notifications {
 
         val title = if (random) s["notif_random"] else s["notif_fixed"] + ": " + item.displayTitle
 
+        val schedule = when (item.reminderType) {
+            Item.REMINDER_INTERVAL -> s["every_n_min"] + " " + item.intervalMinutes + " " + s["minute_unit"]
+            Item.REMINDER_DAILY -> s["daily_at"] + " " + s.clock(item.dailyHour, item.dailyMinute)
+            Item.REMINDER_RANDOM -> s["random_label"]
+            else -> ""
+        }
         val text = when {
             item.kind == Item.KIND_LINK && item.url.isNotBlank() -> item.url
             item.body.isNotBlank() -> item.body
+            schedule.isNotBlank() -> schedule
             else -> s["notif_empty_body"]
         }
 
