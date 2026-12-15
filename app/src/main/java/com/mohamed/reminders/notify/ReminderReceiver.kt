@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.mohamed.reminders.ReminderApp
+import android.provider.Settings
 import com.mohamed.reminders.data.Item
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,14 @@ class ReminderReceiver : BroadcastReceiver() {
         }
     }
 
+    private fun showReminder(app: ReminderApp, item: Item, random: Boolean) {
+        if (Settings.canDrawOverlays(app)) {
+            OverlayService.start(app, item.id)
+        } else {
+            Notifications.show(app, item, random)
+        }
+    }
+
     private suspend fun onFixed(app: ReminderApp, itemId: Long) {
         val item = app.db.itemDao().byId(itemId) ?: return
         if (item.archived) {
@@ -38,7 +47,7 @@ class ReminderReceiver : BroadcastReceiver() {
             return
         }
         if (item.reminderType != Item.REMINDER_INTERVAL && item.reminderType != Item.REMINDER_DAILY) return
-        Notifications.show(app, item, false)
+        showReminder(app, item, false)
         app.db.itemDao().update(item.copy(lastShownAt = System.currentTimeMillis()))
         Alarms.scheduleFixed(app, item)
     }
@@ -46,7 +55,7 @@ class ReminderReceiver : BroadcastReceiver() {
     private suspend fun onSnooze(app: ReminderApp, itemId: Long) {
         val item = app.db.itemDao().byId(itemId) ?: return
         if (item.archived) return
-        Notifications.show(app, item, false)
+        showReminder(app, item, false)
     }
 
     private suspend fun onRandom(app: ReminderApp) {
@@ -62,7 +71,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val pool = if (items.size > 1) items.filter { it.id != settings.lastRandomItemId } else items
         val candidates = if (pool.isEmpty()) items else pool
         val item = candidates[Random.nextInt(candidates.size)]
-        Notifications.show(app, item, true)
+        showReminder(app, item, true)
         settings.randomShown = settings.randomShown + 1
         settings.lastRandomItemId = item.id
         app.db.itemDao().update(item.copy(lastShownAt = System.currentTimeMillis()))

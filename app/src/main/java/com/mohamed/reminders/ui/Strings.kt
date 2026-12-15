@@ -95,7 +95,13 @@ class Strings(val lang: Lang) {
         "channel_name" to "التذكيرات",
         "channel_desc" to "تنبيهات العناصر والتذكيرات",
         "notif_empty_body" to "افتح التطبيق تشوف العنصر",
-        "random_section" to "التنبيهات العشوائية"
+        "random_section" to "التنبيهات العشوائية",
+        "card_close" to "إغلاق",
+        "overlay_section" to "شكل التذكير",
+        "overlay_on" to "الكارت العايم شغال: التذكير بيظهر فوق أي تطبيق.",
+        "overlay_off" to "محتاج إذن «العرض فوق التطبيقات» عشان الكارت العايم يظهر. من غير الإذن هيجيلك إشعار عادي.",
+        "allow_overlay" to "اسمح بالعرض فوق التطبيقات",
+        "check_again" to "تحققت، اضغط هنا"
     )
 
     private val en = mapOf(
@@ -177,7 +183,13 @@ class Strings(val lang: Lang) {
         "channel_name" to "Reminders",
         "channel_desc" to "Item and reminder alerts",
         "notif_empty_body" to "Open the app to see the item",
-        "random_section" to "Random alerts"
+        "random_section" to "Random alerts",
+        "card_close" to "Close",
+        "overlay_section" to "How reminders appear",
+        "overlay_on" to "Floating card is on: reminders appear over any app.",
+        "overlay_off" to "The floating card needs the Display over other apps permission. Without it you get a normal notification.",
+        "allow_overlay" to "Allow display over other apps",
+        "check_again" to "I did it, check again"
     )
 
     operator fun get(key: String): String = (if (lang == Lang.AR) ar[key] else en[key]) ?: key
