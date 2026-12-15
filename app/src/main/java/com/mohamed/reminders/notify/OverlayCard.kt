@@ -15,7 +15,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.TranslateAnimation
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.mohamed.reminders.data.Item
@@ -93,18 +92,27 @@ object OverlayCard {
             maxLines = 3
         }
 
-        fun textButton(label: String): Button = Button(context).apply {
-            text = label
-            textSize = 15f
-            setTextColor(primary)
-            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+        fun rowParams(density: Float): LinearLayout.LayoutParams {
+            val p = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            p.marginStart = (8 * density).toInt()
+            return p
         }
 
-        fun primaryButton(label: String): Button = Button(context).apply {
+        fun pill(label: String, filled: Boolean, action: () -> Unit): TextView = TextView(context).apply {
             text = label
             textSize = 15f
-            setTextColor(onPrimary)
-            backgroundTintList = ColorStateList.valueOf(primary)
+            gravity = Gravity.CENTER
+            setTextColor(if (filled) onPrimary else textColor)
+            setPadding(dp(22), dp(10), dp(22), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(20).toFloat()
+                setColor(if (filled) primary else Color.TRANSPARENT)
+                if (!filled) setStroke(dp(1), stroke)
+            }
+            setOnClickListener { action() }
         }
 
         root.addView(header)
@@ -117,12 +125,8 @@ object OverlayCard {
                 gravity = Gravity.END
                 setPadding(0, dp(12), 0, 0)
             }
-            secondary.addView(textButton(s["snooze_3h_short"]).apply {
-                setOnClickListener { onAction(ACTION_SNOOZE_3H) }
-            })
-            secondary.addView(textButton(s["snooze_morning_short"]).apply {
-                setOnClickListener { onAction(ACTION_SNOOZE_MORNING) }
-            })
+            secondary.addView(pill(s["snooze_3h_short"], false) { onAction(ACTION_SNOOZE_3H) }, rowParams(dp))
+            secondary.addView(pill(s["snooze_morning_short"], false) { onAction(ACTION_SNOOZE_MORNING) }, rowParams(dp))
             root.addView(secondary)
         }
 
@@ -131,19 +135,28 @@ object OverlayCard {
             gravity = Gravity.END
             setPadding(0, dp(8), 0, 0)
         }
-        primaryRow.addView(textButton(s["card_close"]).apply {
-            setOnClickListener { onClosed() }
-        })
+        primaryRow.addView(pill(s["card_close"], false) { onClosed() }, rowParams(dp))
         if (item.isRecurring) {
-            primaryRow.addView(primaryButton(s["stop"]).apply {
-                setOnClickListener { onAction(ACTION_STOP) }
-            })
+            primaryRow.addView(pill(s["stop"], true) { onAction(ACTION_STOP) }, rowParams(dp))
         } else {
-            primaryRow.addView(primaryButton(s["action_done"]).apply {
-                setOnClickListener { onAction(ACTION_DONE) }
-            })
+            primaryRow.addView(pill(s["action_done"], true) { onAction(ACTION_DONE) }, rowParams(dp))
         }
         root.addView(primaryRow)
+
+        var touchStartY = 0f
+        root.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    touchStartY = event.rawY
+                    false
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (event.rawY - touchStartY > dp(90)) onClosed()
+                    false
+                }
+                else -> false
+            }
+        }
 
         root.setOnClickListener {
             val intent = Intent(context, MainActivity::class.java).apply {
