@@ -685,7 +685,6 @@ private fun SettingsScreen(app: ReminderApp, onBack: () -> Unit) {
     var quietStart by remember { mutableIntStateOf(app.settings.quietStartMinutes) }
     var quietEnd by remember { mutableIntStateOf(app.settings.quietEndMinutes) }
     var exactAllowed by remember { mutableStateOf(Alarms.canScheduleExact(context)) }
-    var overlayAllowed by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var notificationsAllowed by remember {
         mutableStateOf(
             Build.VERSION.SDK_INT < 33 ||
@@ -737,27 +736,6 @@ private fun SettingsScreen(app: ReminderApp, onBack: () -> Unit) {
             }
 
             HorizontalDivider()
-
-            Text(s["overlay_section"], style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (overlayAllowed) {
-                Text(s["overlay_on"], style = MaterialTheme.typography.bodySmall)
-            } else {
-                Text(s["overlay_off"], style = MaterialTheme.typography.bodySmall)
-                Button(onClick = {
-                    if (Build.VERSION.SDK_INT >= 23) {
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:" + context.packageName)
-                        )
-                        context.startActivity(intent)
-                    }
-                }) {
-                    Text(s["allow_overlay"])
-                }
-                TextButton(onClick = { overlayAllowed = Settings.canDrawOverlays(context) }) {
-                    Text(s["check_again"])
-                }
-            }
 
             HorizontalDivider()
 
