@@ -6,11 +6,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -49,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.mohamed.reminders.ReminderApp
@@ -61,6 +63,7 @@ import kotlinx.coroutines.withContext
 
 private sealed interface Screen {
     data object Home : Screen
+    data object Archive : Screen
     data object Settings : Screen
     data class Editor(val itemId: Long) : Screen
 }
@@ -71,10 +74,13 @@ fun RemindersApp(app: ReminderApp) {
     val scope = rememberCoroutineScope()
     val dao = remember { app.db.itemDao() }
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
-    var filter by remember { mutableIntStateOf(0) }
     val active by dao.activeItems().collectAsState(initial = emptyList())
     val archived by dao.archivedItems().collectAsState(initial = emptyList())
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    BackHandler(enabled = screen !is Screen.Home) {
+        screen = Screen.Home
+    }
 
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -92,9 +98,7 @@ fun RemindersApp(app: ReminderApp) {
     when (val current = screen) {
         Screen.Home -> HomeScreen(
             active = active,
-            archived = archived,
-            filter = filter,
-            onFilterChange = { filter = it },
+            archivedCount = archived.size,
             onAdd = { screen = Screen.Editor(0L) },
             onOpen = { id -> screen = Screen.Editor(id) },
             onDone = { item ->
@@ -106,6 +110,12 @@ fun RemindersApp(app: ReminderApp) {
                     }
                 }
             },
+            onArchive = { screen = Screen.Archive },
+            onSettings = { screen = Screen.Settings }
+        )
+
+        Screen.Archive -> ArchiveScreen(
+            archived = archived,
             onRestore = { item ->
                 scope.launch {
                     withContext(Dispatchers.IO) {
@@ -115,7 +125,7 @@ fun RemindersApp(app: ReminderApp) {
                     }
                 }
             },
-            onSettings = { screen = Screen.Settings }
+            onBack = { screen = Screen.Home }
         )
 
         Screen.Settings -> SettingsScreen(app = app, onBack = { screen = Screen.Home })
@@ -132,20 +142,18 @@ fun RemindersApp(app: ReminderApp) {
 @Composable
 private fun HomeScreen(
     active: List<Item>,
-    archived: List<Item>,
-    filter: Int,
-    onFilterChange: (Int) -> Unit,
+    archivedCount: Int,
     onAdd: () -> Unit,
     onOpen: (Long) -> Unit,
     onDone: (Item) -> Unit,
-    onRestore: (Item) -> Unit,
+    onArchive: () -> Unit,
     onSettings: () -> Unit
 ) {
     val withReminder = active.count { it.reminderType != Item.REMINDER_NONE }
-    val shown = when (filter) {
-        1 -> active.filter { it.reminderType != Item.REMINDER_NONE }
-        2 -> archived
-        else -> active
+    val summary = when {
+        active.isEmpty() -> "لسه مفيش حاجات محفوظة"
+        withReminder == 0 -> active.size.toString() + " عناصر"
+        else -> active.size.toString() + " عناصر · " + withReminder + " بتذكير"
     }
 
     Scaffold(
@@ -154,48 +162,122 @@ private fun HomeScreen(
                 title = { Text("تذكيراتي", fontWeight = FontWeight.Bold) },
                 actions = { TextButton(onClick = onSettings) { Text("الإعدادات") } }
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) {
-                Text("+", style = MaterialTheme.typography.headlineSmall)
-            }
         }
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
+        ) {
+            Button(
+                onClick = onAdd,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
             ) {
-                FilterChip(selected = filter == 0, onClick = { onFilterChange(0) }, label = { Text("الكل") })
-                FilterChip(selected = filter == 1, onClick = { onFilterChange(1) }, label = { Text("بتذكير") })
-                FilterChip(selected = filter == 2, onClick = { onFilterChange(2) }, label = { Text("الأرشيف") })
+                Text("+ ضيف تذكير جديد", style = MaterialTheme.typography.titleMedium)
             }
 
-            val summary = when (filter) {
-                2 -> if (archived.isEmpty()) "مفيش حاجة في الأرشيف" else archived.size.toString() + " في الأرشيف"
-                else -> if (active.isEmpty()) "مفيش عناصر لسه. اضغط + وزوّد أول عنصر."
-                else active.size.toString() + " عناصر، منهم " + withReminder + " بتذكير"
-            }
+            Spacer(Modifier.height(14.dp))
+
             Text(
                 text = summary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(shown, key = { it.id }) { item ->
-                    ItemCard(
-                        item = item,
-                        archived = filter == 2,
-                        onOpen = { onOpen(item.id) },
-                        onDone = { onDone(item) },
-                        onRestore = { onRestore(item) }
+            Spacer(Modifier.height(10.dp))
+
+            if (active.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "دوس الزر اللي فوق وزوّد أول حاجة عايز تفتكرها.",
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(active, key = { it.id }) { item ->
+                        ItemRow(item = item, onOpen = { onOpen(item.id) }, onDone = { onDone(item) })
+                    }
+                }
+            }
+
+            TextButton(
+                onClick = onArchive,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                Text("الأرشيف (" + archivedCount + ")")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ArchiveScreen(archived: List<Item>, onRestore: (Item) -> Unit, onBack: () -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("الأرشيف") },
+                navigationIcon = { TextButton(onClick = onBack) { Text("رجوع") } }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
+        ) {
+            if (archived.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("مفيش حاجة في الأرشيف", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(archived, key = { it.id }) { item ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.displayTitle.ifBlank { "بدون عنوان" },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "خلصت منه",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(onClick = { onRestore(item) }) { Text("رجّع") }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -203,42 +285,40 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun ItemCard(
-    item: Item,
-    archived: Boolean,
-    onOpen: () -> Unit,
-    onDone: () -> Unit,
-    onRestore: () -> Unit
-) {
+private fun ItemRow(item: Item, onOpen: () -> Unit, onDone: () -> Unit) {
+    val detail = if (item.kind == Item.KIND_LINK && item.url.isNotBlank()) {
+        "لينك · " + reminderLabel(item)
+    } else {
+        reminderLabel(item)
+    }
+
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                text = item.displayTitle.ifBlank { "بدون عنوان" },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            if (item.kind == Item.KIND_LINK && item.url.isNotBlank()) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            ) {
                 Text(
-                    text = item.url,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
+                    text = item.displayTitle.ifBlank { "بدون عنوان" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-            } else if (item.body.isNotBlank() && item.title.isNotBlank()) {
-                Text(text = item.body, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Text(
-                text = reminderLabel(item),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (archived) {
-                    TextButton(onClick = onRestore) { Text("رجّع للقايمة") }
-                } else {
-                    TextButton(onClick = onOpen) { Text("تعديل") }
-                    TextButton(onClick = onDone) { Text("خلصت") }
-                }
-            }
+            TextButton(onClick = onOpen) { Text("تعديل") }
+            TextButton(onClick = onDone) { Text("خلصت") }
         }
     }
 }
@@ -314,17 +394,13 @@ private fun EditorScreen(app: ReminderApp, itemId: Long, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (itemId > 0L) "تعديل عنصر" else "عنصر جديد") },
+                title = { Text(if (itemId > 0L) "تعديل" else "تذكير جديد") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("رجوع") } }
             )
         }
     ) { padding ->
         if (!loaded) {
-            Column(
-                modifier = Modifier.padding(padding).fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("...")
             }
         } else {
@@ -432,8 +508,8 @@ private fun EditorScreen(app: ReminderApp, itemId: Long, onBack: () -> Unit) {
 
                 Spacer(Modifier.height(8.dp))
 
-                Button(onClick = { save() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("احفظ")
+                Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Text("احفظ", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
