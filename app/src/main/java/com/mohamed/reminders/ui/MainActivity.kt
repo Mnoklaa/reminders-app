@@ -32,6 +32,18 @@ class MainActivity : ComponentActivity() {
             if (intent?.getBooleanExtra("seed", false) == true) {
                 CoroutineScope(Dispatchers.IO).launch { Seed.run(app) }
             }
+            if (intent?.getBooleanExtra("notify", false) == true) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    kotlinx.coroutines.delay(1500)
+                    val first = app.db.itemDao().activeItemsNow().firstOrNull { it.isRecurring }
+                        ?: app.db.itemDao().activeItemsNow().firstOrNull()
+                    if (first != null) {
+                        kotlinx.coroutines.withContext(Dispatchers.Main) {
+                            com.mohamed.reminders.notify.Notifications.show(this@MainActivity, first, false)
+                        }
+                    }
+                }
+            }
             if (intent?.getBooleanExtra("overlay", false) == true) {
                 CoroutineScope(Dispatchers.IO).launch {
                     kotlinx.coroutines.delay(1500)

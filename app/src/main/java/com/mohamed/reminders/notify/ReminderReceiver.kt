@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.mohamed.reminders.ReminderApp
-import android.provider.Settings
 import com.mohamed.reminders.data.Item
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,12 +32,7 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     private fun showReminder(app: ReminderApp, item: Item, random: Boolean) {
-        val useOverlay = item.isRecurring && Settings.canDrawOverlays(app)
-        if (useOverlay) {
-            OverlayService.start(app, item.id)
-        } else {
-            Notifications.show(app, item, random)
-        }
+        Notifications.show(app, item, random)
     }
 
     private suspend fun onFixed(app: ReminderApp, itemId: Long) {

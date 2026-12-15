@@ -65,9 +65,9 @@ jobs:
             adb exec-out screencap -p > shot_en_list.png
             adb shell am force-stop com.mohamed.reminders
 
-            adb shell am start -n com.mohamed.reminders/.ui.MainActivity --es lang ar --ez seed true --ez overlay true
-            sleep 14
-            adb exec-out screencap -p > shot_ar_overlay.png
+            adb shell am start -n com.mohamed.reminders/.ui.MainActivity --es lang ar --ez seed true --ez notify true
+            sleep 4
+            adb exec-out screencap -p > shot_ar_heads_up.png
             ls -l shot_*.png
 
       - name: Upload screenshots
