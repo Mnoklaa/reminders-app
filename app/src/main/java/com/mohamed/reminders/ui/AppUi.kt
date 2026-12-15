@@ -9,6 +9,8 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,15 +20,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,6 +42,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -46,12 +54,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.mohamed.reminders.ReminderApp
 import com.mohamed.reminders.data.Item
@@ -63,17 +74,18 @@ import kotlinx.coroutines.withContext
 
 private sealed interface Screen {
     data object Home : Screen
-    data object Archive : Screen
     data object Settings : Screen
     data class Editor(val itemId: Long) : Screen
 }
 
 @Composable
 fun RemindersApp(app: ReminderApp) {
+    val s = LocalStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val dao = remember { app.db.itemDao() }
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+    var tab by remember { mutableIntStateOf(0) }
     val active by dao.activeItems().collectAsState(initial = emptyList())
     val archived by dao.archivedItems().collectAsState(initial = emptyList())
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -95,10 +107,30 @@ fun RemindersApp(app: ReminderApp) {
         }
     }
 
+    val addPreset: (String, String, Int, Int, Int) -> Unit = { title, type, interval, hour, minute ->
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                val item = Item(
+                    title = title,
+                    kind = Item.KIND_NOTE,
+                    reminderType = type,
+                    intervalMinutes = interval,
+                    dailyHour = hour,
+                    dailyMinute = minute
+                )
+                val id = dao.insert(item)
+                Alarms.scheduleFixed(context.applicationContext, item.copy(id = id))
+                Alarms.ensureRandomPlan(context.applicationContext, app.settings, true)
+            }
+        }
+    }
+
     when (val current = screen) {
         Screen.Home -> HomeScreen(
             active = active,
-            archivedCount = archived.size,
+            archived = archived,
+            tab = tab,
+            onTab = { tab = it },
             onAdd = { screen = Screen.Editor(0L) },
             onOpen = { id -> screen = Screen.Editor(id) },
             onDone = { item ->
@@ -110,12 +142,6 @@ fun RemindersApp(app: ReminderApp) {
                     }
                 }
             },
-            onArchive = { screen = Screen.Archive },
-            onSettings = { screen = Screen.Settings }
-        )
-
-        Screen.Archive -> ArchiveScreen(
-            archived = archived,
             onRestore = { item ->
                 scope.launch {
                     withContext(Dispatchers.IO) {
@@ -125,7 +151,11 @@ fun RemindersApp(app: ReminderApp) {
                     }
                 }
             },
-            onBack = { screen = Screen.Home }
+            onPreset = addPreset,
+            onSettings = { screen = Screen.Settings },
+            onToggleLanguage = {
+                app.settings.setLanguage(if (s.lang == Lang.AR) Lang.EN.code else Lang.AR.code)
+            }
         )
 
         Screen.Settings -> SettingsScreen(app = app, onBack = { screen = Screen.Home })
@@ -142,26 +172,64 @@ fun RemindersApp(app: ReminderApp) {
 @Composable
 private fun HomeScreen(
     active: List<Item>,
-    archivedCount: Int,
+    archived: List<Item>,
+    tab: Int,
+    onTab: (Int) -> Unit,
     onAdd: () -> Unit,
     onOpen: (Long) -> Unit,
     onDone: (Item) -> Unit,
-    onArchive: () -> Unit,
-    onSettings: () -> Unit
+    onRestore: (Item) -> Unit,
+    onPreset: (String, String, Int, Int, Int) -> Unit,
+    onSettings: () -> Unit,
+    onToggleLanguage: () -> Unit
 ) {
+    val s = LocalStrings.current
     val withReminder = active.count { it.reminderType != Item.REMINDER_NONE }
-    val summary = when {
-        active.isEmpty() -> "لسه مفيش حاجات محفوظة"
-        withReminder == 0 -> active.size.toString() + " عناصر"
-        else -> active.size.toString() + " عناصر · " + withReminder + " بتذكير"
-    }
+    val total = active.size + archived.size
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("تذكيراتي", fontWeight = FontWeight.Bold) },
-                actions = { TextButton(onClick = onSettings) { Text("الإعدادات") } }
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                ),
+                title = {
+                    Column {
+                        Text(
+                            text = s["app_name"],
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = s.date(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    TextButton(onClick = onToggleLanguage) {
+                        Text(
+                            text = if (s.lang == Lang.AR) "EN" else "ع",
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    TextButton(onClick = onSettings) { Text(s["settings"]) }
+                }
             )
+        },
+        floatingActionButton = {
+            if (tab == 0 && active.isNotEmpty()) {
+                FloatingActionButton(
+                    onClick = onAdd,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Text("+", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     ) { padding ->
         Column(
@@ -170,112 +238,34 @@ private fun HomeScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
         ) {
-            Button(
-                onClick = onAdd,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-            ) {
-                Text("+ ضيف تذكير جديد", style = MaterialTheme.typography.titleMedium)
-            }
+            SegmentedTabs(
+                selected = tab,
+                labels = listOf(s["tab_today"], s["tab_archive"]),
+                onSelect = onTab
+            )
 
             Spacer(Modifier.height(14.dp))
 
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            when {
+                tab == 1 -> ArchiveList(archived = archived, onRestore = onRestore)
 
-            Spacer(Modifier.height(10.dp))
+                active.isEmpty() -> EmptyState(onAdd = onAdd, onPreset = onPreset)
 
-            if (active.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
+                else -> {
                     Text(
-                        text = "دوس الزر اللي فوق وزوّد أول حاجة عايز تفتكرها.",
-                        textAlign = TextAlign.Center,
+                        text = active.size.toString() + " " + s["items_count"] + " · " +
+                            withReminder + " " + s["with_reminder"] + " · " +
+                            s["done_of"] + " " + archived.size + " " + s["of"] + " " + total,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(active, key = { it.id }) { item ->
-                        ItemRow(item = item, onOpen = { onOpen(item.id) }, onDone = { onDone(item) })
-                    }
-                }
-            }
-
-            TextButton(
-                onClick = onArchive,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            ) {
-                Text("الأرشيف (" + archivedCount + ")")
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ArchiveScreen(archived: List<Item>, onRestore: (Item) -> Unit, onBack: () -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("الأرشيف") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("رجوع") } }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-        ) {
-            if (archived.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("مفيش حاجة في الأرشيف", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(archived, key = { it.id }) { item ->
-                        Card(Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.displayTitle.ifBlank { "بدون عنوان" },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "خلصت منه",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                TextButton(onClick = { onRestore(item) }) { Text("رجّع") }
-                            }
+                    Spacer(Modifier.height(10.dp))
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(active, key = { it.id }) { item ->
+                            ItemRow(item = item, onOpen = { onOpen(item.id) }, onDone = { onDone(item) })
                         }
                     }
                 }
@@ -285,14 +275,174 @@ private fun ArchiveScreen(archived: List<Item>, onRestore: (Item) -> Unit, onBac
 }
 
 @Composable
-private fun ItemRow(item: Item, onOpen: () -> Unit, onDone: () -> Unit) {
-    val detail = if (item.kind == Item.KIND_LINK && item.url.isNotBlank()) {
-        "لينك · " + reminderLabel(item)
-    } else {
-        reminderLabel(item)
+private fun SegmentedTabs(selected: Int, labels: List<String>, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        labels.forEachIndexed { index, label ->
+            val isSelected = index == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent)
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
+}
 
-    Card(Modifier.fillMaxWidth()) {
+@Composable
+private fun EmptyState(
+    onAdd: () -> Unit,
+    onPreset: (String, String, Int, Int, Int) -> Unit
+) {
+    val s = LocalStrings.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Spacer(Modifier.height(16.dp))
+
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("🔔", fontSize = 36.sp)
+        }
+
+        Text(
+            text = s["empty_title"],
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Text(
+            text = s["empty_body"],
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(Modifier.height(4.dp))
+
+        Button(
+            onClick = onAdd,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) {
+            Text(s["add_first"], style = MaterialTheme.typography.titleMedium)
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = s["suggestions"],
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        val suggestions = listOf(
+            s["sug_salawat"] to Triple(Item.REMINDER_INTERVAL, 10, 0),
+            s["sug_quran"] to Triple(Item.REMINDER_DAILY, 7, 0),
+            s["sug_english"] to Triple(Item.REMINDER_DAILY, 20, 0),
+            s["sug_study"] to Triple(Item.REMINDER_RANDOM, 0, 0)
+        )
+
+        suggestions.forEach { entry ->
+            OutlinedButton(
+                onClick = {
+                    val title = entry.first.substringBefore("·").trim()
+                    val config = entry.second
+                    onPreset(title, config.first, config.second, config.third, 0)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Text(entry.first, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun ArchiveList(archived: List<Item>, onRestore: (Item) -> Unit) {
+    val s = LocalStrings.current
+    if (archived.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(s["archive_empty"], color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items(archived, key = { it.id }) { item ->
+            Card(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = item.displayTitle.ifBlank { s["untitled"] },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = s["archived_note"],
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = { onRestore(item) }) { Text(s["restore"]) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ItemRow(item: Item, onOpen: () -> Unit, onDone: () -> Unit) {
+    val s = LocalStrings.current
+    val label = reminderLabel(item, s)
+    val detail = if (item.kind == Item.KIND_LINK && item.url.isNotBlank()) s["link_prefix"] + label else label
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
         Row(
             modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -303,7 +453,7 @@ private fun ItemRow(item: Item, onOpen: () -> Unit, onDone: () -> Unit) {
                     .padding(end = 8.dp)
             ) {
                 Text(
-                    text = item.displayTitle.ifBlank { "بدون عنوان" },
+                    text = item.displayTitle.ifBlank { s["untitled"] },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -317,8 +467,7 @@ private fun ItemRow(item: Item, onOpen: () -> Unit, onDone: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            TextButton(onClick = onOpen) { Text("تعديل") }
-            TextButton(onClick = onDone) { Text("خلصت") }
+            TextButton(onClick = onDone) { Text(s["done"]) }
         }
     }
 }
@@ -326,6 +475,7 @@ private fun ItemRow(item: Item, onOpen: () -> Unit, onDone: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditorScreen(app: ReminderApp, itemId: Long, onBack: () -> Unit) {
+    val s = LocalStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val dao = remember { app.db.itemDao() }
@@ -392,10 +542,12 @@ private fun EditorScreen(app: ReminderApp, itemId: Long, onBack: () -> Unit) {
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(if (itemId > 0L) "تعديل" else "تذكير جديد") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("رجوع") } }
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                title = { Text(if (itemId > 0L) s["edit_reminder"] else s["new_reminder"]) },
+                navigationIcon = { TextButton(onClick = onBack) { Text(s["back"]) } }
             )
         }
     ) { padding ->
@@ -416,19 +568,19 @@ private fun EditorScreen(app: ReminderApp, itemId: Long, onBack: () -> Unit) {
                     FilterChip(
                         selected = kind == Item.KIND_NOTE,
                         onClick = { kind = Item.KIND_NOTE },
-                        label = { Text("نوتة") }
+                        label = { Text(s["kind_note"]) }
                     )
                     FilterChip(
                         selected = kind == Item.KIND_LINK,
                         onClick = { kind = Item.KIND_LINK },
-                        label = { Text("لينك") }
+                        label = { Text(s["kind_link"]) }
                     )
                 }
 
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("العنوان") },
+                    label = { Text(s["f_title"]) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -437,7 +589,7 @@ private fun EditorScreen(app: ReminderApp, itemId: Long, onBack: () -> Unit) {
                     OutlinedTextField(
                         value = url,
                         onValueChange = { url = it },
-                        label = { Text("اللينك") },
+                        label = { Text(s["f_url"]) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.fillMaxWidth()
@@ -446,7 +598,7 @@ private fun EditorScreen(app: ReminderApp, itemId: Long, onBack: () -> Unit) {
                     OutlinedTextField(
                         value = body,
                         onValueChange = { body = it },
-                        label = { Text("النوتة") },
+                        label = { Text(s["f_note"]) },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -454,18 +606,18 @@ private fun EditorScreen(app: ReminderApp, itemId: Long, onBack: () -> Unit) {
 
                 HorizontalDivider()
 
-                Text("التذكير", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(s["reminder"], style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = reminderType == Item.REMINDER_NONE,
                         onClick = { reminderType = Item.REMINDER_NONE },
-                        label = { Text("بدون") }
+                        label = { Text(s["r_none"]) }
                     )
                     FilterChip(
                         selected = reminderType == Item.REMINDER_INTERVAL,
                         onClick = { reminderType = Item.REMINDER_INTERVAL },
-                        label = { Text("كل مدة") }
+                        label = { Text(s["r_interval"]) }
                     )
                 }
 
@@ -473,43 +625,40 @@ private fun EditorScreen(app: ReminderApp, itemId: Long, onBack: () -> Unit) {
                     FilterChip(
                         selected = reminderType == Item.REMINDER_DAILY,
                         onClick = { reminderType = Item.REMINDER_DAILY },
-                        label = { Text("كل يوم") }
+                        label = { Text(s["r_daily"]) }
                     )
                     FilterChip(
                         selected = reminderType == Item.REMINDER_RANDOM,
                         onClick = { reminderType = Item.REMINDER_RANDOM },
-                        label = { Text("عشوائي") }
+                        label = { Text(s["r_random"]) }
                     )
                 }
 
                 when (reminderType) {
                     Item.REMINDER_INTERVAL -> {
-                        NumberStepper("كل كام دقيقة؟", interval, 1, 1440, 5) { interval = it }
+                        NumberStepper(s["interval_q"], interval, 1, 1440, 5) { interval = it }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = interval == 10, onClick = { interval = 10 }, label = { Text("١٠ دقايق") })
-                            FilterChip(selected = interval == 30, onClick = { interval = 30 }, label = { Text("٣٠ دقيقة") })
-                            FilterChip(selected = interval == 60, onClick = { interval = 60 }, label = { Text("ساعة") })
+                            FilterChip(selected = interval == 10, onClick = { interval = 10 }, label = { Text(s["hint_10"]) })
+                            FilterChip(selected = interval == 30, onClick = { interval = 30 }, label = { Text(s["hint_30"]) })
+                            FilterChip(selected = interval == 60, onClick = { interval = 60 }, label = { Text(s["hint_60"]) })
                         }
                     }
                     Item.REMINDER_DAILY -> {
-                        NumberStepper("الساعة", hour, 0, 23, 1) { hour = it }
-                        NumberStepper("الدقيقة", minute, 0, 59, 5) { minute = it }
+                        NumberStepper(s["hour"], hour, 0, 23, 1) { hour = it }
+                        NumberStepper(s["minute"], minute, 0, 59, 5) { minute = it }
                     }
                     Item.REMINDER_RANDOM -> {
-                        Text(
-                            text = "التطبيق هيفتكره لك في وقت مش متوقع، في حدود الحد اليومي وأوقات السكوت اللي في الإعدادات.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        Text(s["random_hint"], style = MaterialTheme.typography.bodySmall)
                     }
                     else -> {
-                        Text("من غير تذكير.", style = MaterialTheme.typography.bodySmall)
+                        Text(s["no_reminder"], style = MaterialTheme.typography.bodySmall)
                     }
                 }
 
                 Spacer(Modifier.height(8.dp))
 
                 Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    Text("احفظ", style = MaterialTheme.typography.titleMedium)
+                    Text(s["save"], style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -519,6 +668,7 @@ private fun EditorScreen(app: ReminderApp, itemId: Long, onBack: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsScreen(app: ReminderApp, onBack: () -> Unit) {
+    val s = LocalStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val dao = remember { app.db.itemDao() }
@@ -545,10 +695,12 @@ private fun SettingsScreen(app: ReminderApp, onBack: () -> Unit) {
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("الإعدادات") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("رجوع") } }
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                title = { Text(s["settings"]) },
+                navigationIcon = { TextButton(onClick = onBack) { Text(s["back"]) } }
             )
         }
     ) { padding ->
@@ -560,51 +712,67 @@ private fun SettingsScreen(app: ReminderApp, onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("التنبيهات العشوائية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            NumberStepper("أقصى عدد في اليوم", cap, 3, 12, 1) {
+            Text(s["language"], style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = s.lang == Lang.AR,
+                    onClick = { app.settings.setLanguage(Lang.AR.code) },
+                    label = { Text(s["arabic"]) }
+                )
+                FilterChip(
+                    selected = s.lang == Lang.EN,
+                    onClick = { app.settings.setLanguage(Lang.EN.code) },
+                    label = { Text(s["english"]) }
+                )
+            }
+
+            HorizontalDivider()
+
+            Text(s["random_section"], style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            NumberStepper(s["daily_cap"], cap, 3, 12, 1) {
                 cap = it
                 app.settings.dailyCap = it
                 replan()
             }
-            Text("من ٣ لـ ١٢، والافتراضي ٥.", style = MaterialTheme.typography.bodySmall)
+            Text(s["daily_cap_hint"], style = MaterialTheme.typography.bodySmall)
 
             HorizontalDivider()
 
-            Text("أوقات السكوت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            NumberStepper("تبدأ الساعة", quietStart / 60, 0, 23, 1) {
+            Text(s["quiet"], style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            NumberStepper(s["quiet_start"], quietStart / 60, 0, 23, 1) {
                 quietStart = it * 60 + (quietStart % 60)
                 app.settings.quietStartMinutes = quietStart
                 replan()
             }
-            NumberStepper("تخلص الساعة", quietEnd / 60, 0, 23, 1) {
+            NumberStepper(s["quiet_end"], quietEnd / 60, 0, 23, 1) {
                 quietEnd = it * 60 + (quietEnd % 60)
                 app.settings.quietEndMinutes = quietEnd
                 replan()
             }
             Text(
-                text = "دلوقتي: من " + formatMinutes(quietStart) + " لـ " + formatMinutes(quietEnd) +
-                    ". التذكيرات اللي انت ظبطتها بنفسك بتعدّي في وقت السكوت، العشوائية بس اللي بتقف.",
+                text = s["quiet_from"] + " " + formatMinutes(quietStart) + " " + s["quiet_to"] + " " + formatMinutes(quietEnd) +
+                    ". " + s["quiet_hint"],
                 style = MaterialTheme.typography.bodySmall
             )
 
             HorizontalDivider()
 
-            Text("الأذونات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(s["permissions"], style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
             if (notificationsAllowed) {
-                Text("الإشعارات مسموحة.", style = MaterialTheme.typography.bodySmall)
+                Text(s["notif_ok"], style = MaterialTheme.typography.bodySmall)
             } else {
                 Button(onClick = {
                     if (Build.VERSION.SDK_INT >= 33) {
                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }) {
-                    Text("اسمح بالإشعارات")
+                    Text(s["allow_notif"])
                 }
             }
 
             if (exactAllowed) {
-                Text("التنبيهات الدقيقة مسموحة.", style = MaterialTheme.typography.bodySmall)
+                Text(s["exact_ok"], style = MaterialTheme.typography.bodySmall)
             } else {
                 Button(onClick = {
                     if (Build.VERSION.SDK_INT >= 31) {
@@ -615,13 +783,15 @@ private fun SettingsScreen(app: ReminderApp, onBack: () -> Unit) {
                         context.startActivity(intent)
                     }
                 }) {
-                    Text("اسمح بالتنبيهات الدقيقة")
+                    Text(s["allow_exact"])
                 }
-                Text("من غير الإذن ده التنبيهات بتوصل متأخرة شوية.", style = MaterialTheme.typography.bodySmall)
+                Text(s["exact_hint"], style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { exactAllowed = Alarms.canScheduleExact(context) }) {
-                    Text("تحققت من الإذن، اضغط هنا")
+                    Text(s["recheck"])
                 }
             }
+
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -647,11 +817,11 @@ private fun NumberStepper(
     }
 }
 
-private fun reminderLabel(item: Item): String = when (item.reminderType) {
-    Item.REMINDER_INTERVAL -> "كل " + item.intervalMinutes + " دقيقة"
-    Item.REMINDER_DAILY -> "كل يوم " + two(item.dailyHour) + ":" + two(item.dailyMinute)
-    Item.REMINDER_RANDOM -> "عشوائي من وقت للتاني"
-    else -> "من غير تذكير"
+private fun reminderLabel(item: Item, s: Strings): String = when (item.reminderType) {
+    Item.REMINDER_INTERVAL -> s["every_n_min"] + " " + item.intervalMinutes + " " + s["minute_unit"]
+    Item.REMINDER_DAILY -> s["daily_at"] + " " + s.clock(item.dailyHour, item.dailyMinute)
+    Item.REMINDER_RANDOM -> s["random_label"]
+    else -> s["no_reminder"]
 }
 
 private fun formatMinutes(minutes: Int): String {

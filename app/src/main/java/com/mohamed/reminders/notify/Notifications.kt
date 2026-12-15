@@ -10,7 +10,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mohamed.reminders.R
 import com.mohamed.reminders.data.Item
+import com.mohamed.reminders.data.SettingsStore
+import com.mohamed.reminders.ui.Lang
 import com.mohamed.reminders.ui.MainActivity
+import com.mohamed.reminders.ui.Strings
 
 object Notifications {
 
@@ -22,18 +25,23 @@ object Notifications {
 
     fun notificationId(itemId: Long): Int = 1_000 + (itemId % 100_000L).toInt()
 
+    private fun strings(context: Context): Strings =
+        Strings(Lang.from(SettingsStore(context).languageCode()))
+
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(CHANNEL_ID, "التذكيرات", NotificationManager.IMPORTANCE_HIGH)
-        channel.description = "تنبيهات العناصر والتذكيرات"
+        val s = strings(context)
+        val channel = NotificationChannel(CHANNEL_ID, s["channel_name"], NotificationManager.IMPORTANCE_HIGH)
+        channel.description = s["channel_desc"]
         channel.enableVibration(true)
         manager.createNotificationChannel(channel)
     }
 
-    fun show(context: Context, item: Item, title: String) {
+    fun show(context: Context, item: Item, random: Boolean) {
         ensureChannel(context)
+        val s = strings(context)
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_ITEM_ID, item.id)
@@ -45,10 +53,12 @@ object Notifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val title = if (random) s["notif_random"] else s["notif_fixed"] + ": " + item.displayTitle
+
         val text = when {
             item.kind == Item.KIND_LINK && item.url.isNotBlank() -> item.url
             item.body.isNotBlank() -> item.body
-            else -> "افتح التطبيق تشوف العنصر"
+            else -> s["notif_empty_body"]
         }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -60,9 +70,9 @@ object Notifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(contentIntent)
-            .addAction(0, "بعد ٣ ساعات", actionIntent(context, item.id, ACTION_SNOOZE_3H, 1))
-            .addAction(0, "بكرة الصبح", actionIntent(context, item.id, ACTION_SNOOZE_MORNING, 2))
-            .addAction(0, "خلصت", actionIntent(context, item.id, ACTION_DONE, 3))
+            .addAction(0, s["action_snooze_3h"], actionIntent(context, item.id, ACTION_SNOOZE_3H, 1))
+            .addAction(0, s["action_snooze_morning"], actionIntent(context, item.id, ACTION_SNOOZE_MORNING, 2))
+            .addAction(0, s["action_done"], actionIntent(context, item.id, ACTION_DONE, 3))
 
         try {
             NotificationManagerCompat.from(context).notify(notificationId(item.id), builder.build())

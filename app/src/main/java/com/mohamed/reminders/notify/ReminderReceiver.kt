@@ -38,7 +38,7 @@ class ReminderReceiver : BroadcastReceiver() {
             return
         }
         if (item.reminderType != Item.REMINDER_INTERVAL && item.reminderType != Item.REMINDER_DAILY) return
-        Notifications.show(app, item, "تذكير: " + item.displayTitle)
+        Notifications.show(app, item, false)
         app.db.itemDao().update(item.copy(lastShownAt = System.currentTimeMillis()))
         Alarms.scheduleFixed(app, item)
     }
@@ -46,7 +46,7 @@ class ReminderReceiver : BroadcastReceiver() {
     private suspend fun onSnooze(app: ReminderApp, itemId: Long) {
         val item = app.db.itemDao().byId(itemId) ?: return
         if (item.archived) return
-        Notifications.show(app, item, "تذكير: " + item.displayTitle)
+        Notifications.show(app, item, false)
     }
 
     private suspend fun onRandom(app: ReminderApp) {
@@ -62,7 +62,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val pool = if (items.size > 1) items.filter { it.id != settings.lastRandomItemId } else items
         val candidates = if (pool.isEmpty()) items else pool
         val item = candidates[Random.nextInt(candidates.size)]
-        Notifications.show(app, item, "افتكرت حاجة؟")
+        Notifications.show(app, item, true)
         settings.randomShown = settings.randomShown + 1
         settings.lastRandomItemId = item.id
         app.db.itemDao().update(item.copy(lastShownAt = System.currentTimeMillis()))

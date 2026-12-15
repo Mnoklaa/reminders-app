@@ -2,11 +2,24 @@ package com.mohamed.reminders.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 class SettingsStore(context: Context) {
 
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("reminder_settings", Context.MODE_PRIVATE)
+
+    private val languageState = MutableStateFlow(prefs.getString(KEY_LANGUAGE, "ar") ?: "ar")
+
+    val language: StateFlow<String> = languageState
+
+    fun setLanguage(code: String) {
+        prefs.edit().putString(KEY_LANGUAGE, code).apply()
+        languageState.value = code
+    }
+
+    fun languageCode(): String = languageState.value
 
     var dailyCap: Int
         get() = prefs.getInt(KEY_DAILY_CAP, 5).coerceIn(3, 12)
@@ -33,6 +46,7 @@ class SettingsStore(context: Context) {
         set(value) = prefs.edit().putLong(KEY_LAST_RANDOM, value).apply()
 
     companion object {
+        private const val KEY_LANGUAGE = "language"
         private const val KEY_DAILY_CAP = "daily_cap"
         private const val KEY_QUIET_START = "quiet_start"
         private const val KEY_QUIET_END = "quiet_end"

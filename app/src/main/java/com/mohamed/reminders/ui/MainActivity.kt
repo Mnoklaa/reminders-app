@@ -1,16 +1,23 @@
 package com.mohamed.reminders.ui
 
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.mohamed.reminders.ReminderApp
 import com.mohamed.reminders.notify.Notifications
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -18,10 +25,27 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as ReminderApp
         Notifications.ensureChannel(this)
+
+        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (debuggable) {
+            intent?.getStringExtra("lang")?.let { app.settings.setLanguage(it) }
+            if (intent?.getBooleanExtra("seed", false) == true) {
+                CoroutineScope(Dispatchers.IO).launch { Seed.run(app) }
+            }
+        }
+
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme()) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface {
+            val code by app.settings.language.collectAsState()
+            val lang = Lang.from(code)
+            RemindersTheme {
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (lang == Lang.AR) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                    LocalStrings provides Strings(lang)
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
                         RemindersApp(app)
                     }
                 }
